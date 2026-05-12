@@ -42,6 +42,8 @@ def main(args):
     # run DECA
     deca_cfg.model.use_tex = args.useTex
     deca_cfg.rasterizer_type = args.rasterizer_type
+    if args.mac_cpu_safe:
+        deca_cfg.rasterizer_type = 'standard_cpu'
     deca_cfg.model.extract_tex = args.extractTex
     deca = DECA(config = deca_cfg, device=device)
     # for i in range(len(testdata)):
@@ -50,12 +52,19 @@ def main(args):
         images = testdata[i]['image'].to(device)[None,...]
         with torch.no_grad():
             codedict = deca.encode(images)
-            opdict, visdict = deca.decode(codedict) #tensor
+            if args.mac_cpu_safe:
+                opdict = deca.decode(codedict, rendering=False, return_vis=False, use_detail=False, vis_lmk=False)
+                visdict = {'inputs': images}
+            else:
+                opdict, visdict = deca.decode(codedict) #tensor
             if args.render_orig:
                 tform = testdata[i]['tform'][None, ...]
                 tform = torch.inverse(tform).transpose(1,2).to(device)
                 original_image = testdata[i]['original_image'][None, ...].to(device)
-                _, orig_visdict = deca.decode(codedict, render_orig=True, original_image=original_image, tform=tform)    
+                if args.mac_cpu_safe:
+                    orig_visdict = {'inputs': original_image}
+                else:
+                    _, orig_visdict = deca.decode(codedict, render_orig=True, original_image=original_image, tform=tform)
                 orig_visdict['inputs'] = original_image            
 
         if args.saveDepth or args.saveKpt or args.saveObj or args.saveMat or args.saveImages:
@@ -69,7 +78,13 @@ def main(args):
             np.savetxt(os.path.join(savefolder, name, name + '_kpt2d.txt'), opdict['landmarks2d'][0].cpu().numpy())
             np.savetxt(os.path.join(savefolder, name, name + '_kpt3d.txt'), opdict['landmarks3d'][0].cpu().numpy())
         if args.saveObj:
-            deca.save_obj(os.path.join(savefolder, name, name + '.obj'), opdict)
+            obj_path = os.path.join(savefolder, name, name + '.obj')
+            if args.mac_cpu_safe:
+                vertices = opdict['verts'][0].cpu().numpy()
+                faces = deca.render.faces[0].cpu().numpy()
+                util.write_obj(obj_path, vertices, faces)
+            else:
+                deca.save_obj(obj_path, opdict)
         if args.saveMat:
             opdict = util.dict_tensor2npy(opdict)
             savemat(os.path.join(savefolder, name, name + '.mat'), opdict)
@@ -128,4 +143,6 @@ if __name__ == '__main__':
                         help='whether to save outputs as .mat' )
     parser.add_argument('--saveImages', default=False, type=lambda x: x.lower() in ['true', '1'],
                         help='whether to save visualization output as seperate images' )
+    parser.add_argument('--mac_cpu_safe', default=False, type=lambda x: x.lower() in ['true', '1'],
+                        help='skip CUDA rasterizer-dependent rendering and save CPU-safe landmarks/coarse OBJ only' )
     main(parser.parse_args())

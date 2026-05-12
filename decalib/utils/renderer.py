@@ -181,10 +181,10 @@ class SRenderY(nn.Module):
             uvcoords = aux.verts_uvs[None, ...]      # (N, V, 2)
             uvfaces = faces.textures_idx[None, ...] # (N, F, 3)
             faces = faces.verts_idx[None,...]
-        elif rasterizer_type == 'standard':
+        elif rasterizer_type in ['standard', 'standard_cpu']:
             self.rasterizer = StandardRasterizer(image_size)
             self.uv_rasterizer = StandardRasterizer(uv_size)
-            verts, uvcoords, faces, uvfaces = load_obj(obj_filename)
+            verts, uvcoords, faces, uvfaces = util.load_obj(obj_filename)
             verts = verts[None, ...]
             uvcoords = uvcoords[None, ...]
             faces = faces[None, ...]

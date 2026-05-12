@@ -18,6 +18,29 @@ import torch.nn as nn
 import numpy as np
 import pickle
 import torch.nn.functional as F
+import inspect
+from collections import namedtuple
+
+for name, value in {
+    'bool': bool,
+    'int': int,
+    'float': float,
+    'complex': complex,
+    'object': object,
+    'unicode': str,
+    'str': str,
+}.items():
+    if not hasattr(np, name):
+        setattr(np, name, value)
+
+if not hasattr(inspect, 'getargspec'):
+    ArgSpec = namedtuple('ArgSpec', 'args varargs keywords defaults')
+
+    def getargspec(func):
+        spec = inspect.getfullargspec(func)
+        return ArgSpec(spec.args, spec.varargs, spec.varkw, spec.defaults)
+
+    inspect.getargspec = getargspec
 
 from .lbs import lbs, batch_rodrigues, vertices2landmarks, rot_mat_to_euler
 
